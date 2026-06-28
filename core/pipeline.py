@@ -1,12 +1,3 @@
-"""
-core/pipeline.py
-Phase 1 — end-to-end orchestrator
-
-This is the single entry point the UI calls.
-Phase 2: split ingest_document() into: submit_job() → returns job_id
-                                        run_ingestion_task() → Celery task
-"""
-
 from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,13 +36,7 @@ def ingest_document(
     chunk_overlap: int = 50,
     progress_callback=None,   # callable(step: str, pct: float)
 ) -> IngestResult:
-    """
-    Full ingestion pipeline: PDF → chunks → embeddings → Pinecone upsert.
-
-    progress_callback receives (step_name, 0.0–1.0) for UI progress bars.
-
-    Phase 2: return job_id here; move everything below into Celery task.
-    """
+    
     pdf_path = Path(pdf_path)
 
     try:
@@ -100,15 +85,7 @@ def query_document(
     stream: bool = True,
     filter_doc: str | None = None,
 ):
-    """
-    Query pipeline: question → embed → retrieve → generate.
 
-    Returns:
-        If stream=True:  (generator, sources_list)
-        If stream=False: QueryResult
-
-    Phase 3: wrap with guardrails.check_input() before embed_query()
-    """
     question = question.strip()
     if not question:
         raise ValueError("Question cannot be empty.")

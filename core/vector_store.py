@@ -1,19 +1,10 @@
-"""
-core/vector_store.py
-Phase 1 — Pinecone index management + upsert + delete
-
-Phase 2 hook: upsert_chunks() will be called from a Celery worker,
-              not the request thread.
-Phase 3 hook: add metadata filters (e.g., doc_name) to query_index()
-              for scoped retrieval.
-"""
 
 from __future__ import annotations
 import os
 import uuid
 from typing import TYPE_CHECKING
 
-from pinecone import Pinecone, ServerlessSpec
+from pinecone import Pinecone, ServerlessSpec   #This is the Pinecone SDK. Create Index, Store Vectors, Query Vectors, Delete Vectors
 
 if TYPE_CHECKING:
     from core.ingestion import Chunk
@@ -28,13 +19,13 @@ UPSERT_BATCH = 100
 
 def get_index():
     """Return a Pinecone Index object, creating the index if it doesn't exist."""
-    api_key = os.getenv("PINECONE_API_KEY")
+    api_key = os.getenv("PINECONE_API_KEY")  #Read Pinecone API key.
     if not api_key:
         raise EnvironmentError("PINECONE_API_KEY not set in environment.")
 
-    pc = Pinecone(api_key=api_key)
+    pc = Pinecone(api_key=api_key) #pinecone client
 
-    existing = [idx.name for idx in pc.list_indexes()]
+    existing = [idx.name for idx in pc.list_indexes()]  # get names of exiting 
     if INDEX_NAME not in existing:
         pc.create_index(
             name=INDEX_NAME,
@@ -46,29 +37,22 @@ def get_index():
     return pc.Index(INDEX_NAME)
 
 
-def upsert_chunks(
+def upsert_chunks(    #This stores vectors.
     chunks: list["Chunk"],
     embeddings: list[list[float]],
 ) -> int:
-    """
-    Upsert (chunk, embedding) pairs into Pinecone.
-    Returns number of vectors upserted.
-
-    Vector ID format: {doc_name}_{chunk_index}
-    This makes it easy to delete all chunks for a document.
-    """
     index = get_index()
 
-    vectors = []
+    vectors = [] #Prepare Pinecone payload.
     for chunk, embedding in zip(chunks, embeddings):
-        vec_id = f"{chunk.doc_name}_{chunk.chunk_index}"
-        vectors.append({
+        vec_id = f"{chunk.doc_name}_{chunk.chunk_index}" # vector id
+        vectors.append({  #creating Pinecone Record
             "id": vec_id,
             "values": embedding,
             "metadata": chunk.to_pinecone_metadata(),
         })
 
-    # Batch upsert
+    # Batch upsert/upload
     for i in range(0, len(vectors), UPSERT_BATCH):
         batch = vectors[i : i + UPSERT_BATCH]
         index.upsert(vectors=batch)
@@ -76,18 +60,13 @@ def upsert_chunks(
     return len(vectors)
 
 
-def query_index(
-    query_embedding: list[float],
+def query_index(  #This is the retrieval function., This is what powers RAG.
+    query_embedding: list[float],  #input
     top_k: int = 5,
     filter_doc: str | None = None,   # Phase 3: filter by document name
 ) -> list[dict]:
-    """
-    Similarity search. Returns list of metadata dicts for top_k results.
-
-    Phase 3: add `filter={"doc_name": filter_doc}` for scoped retrieval.
-    """
+   
     index = get_index()
-
     query_kwargs: dict = {
         "vector": query_embedding,
         "top_k": top_k,
@@ -101,7 +80,7 @@ def query_index(
     response = index.query(**query_kwargs)
 
     results = []
-    for match in response.matches:
+    for match in response.matches:  #Convert Pinecone result into simpler format.
         results.append({
             "id": match.id,
             "score": round(match.score, 4),
@@ -134,15 +113,8 @@ def get_index_stats() -> dict:
     }
 
 
-def list_indexed_documents(index=None) -> list[str]:
-    """
-    Returns a list of unique doc_names stored in the index.
-    Uses a dummy query to fetch metadata — Pinecone doesn't have
-    a native 'list all metadata values' endpoint.
-
-    Note: This is a best-effort scan. For production, maintain a
-    separate doc registry (Phase 2: store in Redis or a DB).
-    """
+def list_indexed_documents(index=None) -> list[str]:  #shows which documnet exists
+   
     if index is None:
         index = get_index()
     # Fetch with a zero vector to get any results

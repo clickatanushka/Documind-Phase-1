@@ -1,13 +1,3 @@
-"""
-core/generation.py
-Phase 1 — prompt template + OpenAI chat completion
-
-Phase 3 hooks:
-  - add guardrails check BEFORE sending to LLM
-  - add output grounding validation AFTER response
-  - add semantic cache lookup BEFORE LLM call
-"""
-
 from __future__ import annotations
 import os
 from typing import Generator
@@ -33,7 +23,9 @@ Rules:
 4. Be concise and factual. No filler phrases.
 5. If multiple passages are relevant, synthesize them into one coherent answer."""
 
-USER_TEMPLATE = """Context passages:
+#this template is sent to gpt
+
+USER_TEMPLATE = """Context passages:  
 {context_block}
 
 Question: {question}
@@ -41,7 +33,7 @@ Question: {question}
 Answer (with citations):"""
 
 
-def _build_context_block(retrieved_chunks: list[dict]) -> str:
+def _build_context_block(retrieved_chunks: list[dict]) -> str: #This function prepares retrieved chunks.
     """Format retrieved chunks into a numbered context block."""
     lines = []
     for i, chunk in enumerate(retrieved_chunks, start=1):
@@ -62,20 +54,6 @@ def generate_answer(
     stream: bool = True,
     model: str = LLM_MODEL,
 ) -> str | Generator[str, None, None]:
-    """
-    Generate a grounded, cited answer from retrieved chunks.
-
-    Args:
-        question: the user's natural language question
-        retrieved_chunks: list of dicts from vector_store.query_index()
-        stream: if True, return a generator of text deltas (for Streamlit)
-        model: OpenAI model name
-
-    Phase 3 hooks (insert before/after this function):
-        BEFORE: guardrails.check_input(question)
-        BEFORE: semantic_cache.lookup(question)
-        AFTER:  guardrails.check_output(response, retrieved_chunks)
-    """
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         raise EnvironmentError("OPENAI_API_KEY not set in environment.")
@@ -90,28 +68,28 @@ def generate_answer(
         return msg
 
     context_block = _build_context_block(retrieved_chunks)
-    user_message = USER_TEMPLATE.format(
+    user_message = USER_TEMPLATE.format(  #building user prompt
         context_block=context_block,
         question=question,
     )
 
-    messages = [
+    messages = [  #This is ChatGPT's standard message format.
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user",   "content": user_message},
     ]
 
-    if stream:
+    if stream:  #if streaming possible or not or wait for complete ans generation
         return _stream_response(client, messages, model)
     else:
         response = client.chat.completions.create(
             model=model,
             messages=messages,
-            temperature=0.1,  # low temp for factual, grounded answers
+            temperature=0.1,  # Temperature controls randomness.
         )
         return response.choices[0].message.content
 
 
-def _stream_response(
+def _stream_response(  #This powers real-time streaming.
     client: OpenAI,
     messages: list[dict],
     model: str,
