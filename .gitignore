@@ -1,0 +1,15 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Virtualenv (install via: pip install -r requirements.txt)
+venv/
+
+# Runtime artifacts
+dump.rdb
+*.rdb
+data/logs/
+data/metrics/
