@@ -20,3 +20,6 @@ numpy>=1.26.0
 
 # Phase 4 — Observability
 pandas>=2.0.0
+
+# Stage 2 — SQL + Tool Calling
+duckdb>=1.0.0

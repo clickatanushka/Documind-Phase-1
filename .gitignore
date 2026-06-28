@@ -11,5 +11,6 @@ venv/
 # Runtime artifacts
 dump.rdb
 *.rdb
+*.duckdb
 data/logs/
 data/metrics/
