@@ -11,10 +11,28 @@ pip install -r requirements.txt
 # 2. Set env vars
 cp .env.example .env
 # Fill in OPENAI_API_KEY and PINECONE_API_KEY
+# (Phase 2) also set REDIS_URL / CELERY_BROKER_URL — defaults to redis://localhost:6379/0
 
-# 3. Run
+# 3. Run the UI
 streamlit run ui/app.py
 ```
+
+### Phase 2 — Async ingestion (optional)
+
+With Redis + Celery running, the UI switches into **async mode**: uploads are
+queued as background jobs and tracked live in the **Job Queue** tab instead of
+blocking the page. Start both before launching Streamlit:
+
+```bash
+# Terminal 1 — message broker / result backend
+redis-server
+
+# Terminal 2 — ingestion worker
+celery -A phases.phase2_async.worker worker --loglevel=info
+```
+
+If Redis isn't running, the app automatically falls back to synchronous
+(Phase 1) ingestion — no config change needed.
 
 ## Architecture
 
@@ -28,10 +46,13 @@ documind/
 │   ├── generation.py   # LLM call + prompt template
 │   └── pipeline.py     # end-to-end orchestrator
 │
-├── phases/             # Future phases (stubs ready)
-│   ├── phase2_async/   # Week 6-7: Celery + Redis
-│   ├── phase3_hard/    # Week 8-11: guardrails, cache, eval, RAGAS
-│   └── phase4_obs/     # Week 12: cost/latency dashboard
+├── phases/
+│   ├── phase2_async/   # Phase 2 — Celery + Redis async ingestion ✅
+│   │   ├── worker.py       # Celery app config
+│   │   ├── tasks.py        # ingest task (PDF → chunks → embed → upsert)
+│   │   └── job_status.py   # submit job + poll status helpers
+│   ├── phase3_hard/    # Week 8-11: guardrails, cache, eval, RAGAS (stub)
+│   └── phase4_obs/     # Week 12: cost/latency dashboard (stub)
 │
 ├── ui/
 │   └── app.py          # Streamlit interface
@@ -47,7 +68,7 @@ documind/
 | Phase | Weeks | Status |
 |-------|-------|--------|
 | 1 — Build Core | 1–5 | ✅ Active |
-| 2 — Production Shape | 6–7 | 🔲 Stub ready |
+| 2 — Production Shape | 6–7 | ✅ Active — async ingestion (Celery + Redis) |
 | 3 — Hardening | 8–11 | 🔲 Stub ready |
 | 4 — Observability | 12 | 🔲 Stub ready |
 
