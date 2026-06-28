@@ -1,0 +1,8 @@
+{
+  "faithfulness": 0.963,
+  "answer_relevancy": 0.908,
+  "context_precision": 1.0,
+  "context_recall": 0.886,
+  "n_questions": 5,
+  "report_path": "data/eval/ragas_20260608_225801.csv"
+}
