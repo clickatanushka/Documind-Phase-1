@@ -53,9 +53,9 @@ class SemanticCache:
         cache = SemanticCache()
         hit = cache.lookup(query_embedding)
         if hit:
-            return hit["answer"], hit["question"]
+            return hit["answer"], hit["sources"]
         # else: call LLM, then:
-        cache.store(query_embedding, question, answer)
+        cache.store(query_embedding, question, answer, sources)
     """
 
     def __init__(self, threshold: float = SIMILARITY_THRESHOLD):
@@ -97,6 +97,7 @@ class SemanticCache:
                 return {
                     "answer":   best_entry["answer"],
                     "question": best_entry["question"],
+                    "sources":  best_entry.get("sources", []),
                     "score":    round(best_score, 4),
                 }
 
@@ -108,8 +109,14 @@ class SemanticCache:
 
     # ── Store ─────────────────────────────────────────────────────────────────
 
-    def store(self, query_embedding: list[float], question: str, answer: str) -> None:
-        """Store a new (embedding, question, answer) entry in cache."""
+    def store(
+        self,
+        query_embedding: list[float],
+        question: str,
+        answer: str,
+        sources: list[dict] | None = None,
+    ) -> None:
+        """Store a new (embedding, question, answer, sources) entry in cache."""
         try:
             r = self._r()
             raw = r.get(CACHE_INDEX_KEY)
@@ -119,6 +126,7 @@ class SemanticCache:
                 "embedding": query_embedding,
                 "question":  question,
                 "answer":    answer,
+                "sources":   sources or [],
                 "ts":        time.time(),
             })
 

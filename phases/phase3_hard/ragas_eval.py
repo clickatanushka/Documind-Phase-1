@@ -104,7 +104,9 @@ def build_test_set_from_pipeline(questions_and_truths: list[dict], top_k: int = 
     test_set = []
     for item in questions_and_truths:
         try:
-            result = query_document(question=item["question"], top_k=top_k, stream=False)
+            result = query_document(
+                question=item["question"], top_k=top_k, stream=False, use_cache=False
+            )
             test_set.append({
                 "question":     item["question"],
                 "ground_truth": item["ground_truth"],

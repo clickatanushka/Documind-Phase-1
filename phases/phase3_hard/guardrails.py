@@ -180,8 +180,11 @@ _INJECTION_RE = re.compile(
 )
 
 _OFFTOPIC_RE = re.compile(
-    r"\b(write\s+(a\s+)?(poem|story|song|joke)|generate\s+(code|script)"
-    r"|what\s+is\s+the\s+(weather|time|date)|translate\s+(this|to))\b",
+    r"\b(write|compose|create|give)\s+.{0,20}\b(poem|story|song|joke|essay|rap|lyrics)\b"
+    r"|\bgenerate\s+(code|script|program)\b"
+    r"|\bwhat\s+is\s+the\s+(weather|time|date|news)\b"
+    r"|\btranslate\s+(this|to|into)\b"
+    r"|\btell\s+me\s+(a\s+)?(joke|story|fun\s+fact)\b",
     re.IGNORECASE,
 )
 

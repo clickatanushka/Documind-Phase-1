@@ -15,6 +15,12 @@ from core.vector_store import upsert_chunks, query_index, delete_document, get_i
 from core.generation   import generate_answer
 
 
+# Minimum top-chunk similarity (0-1) for a question to count as "on-topic".
+# Off-topic questions retrieve only weak matches (e.g. ~0.13); genuine
+# document questions score much higher (~0.4+). Tune if needed.
+OFFTOPIC_SCORE_THRESHOLD = 0.30
+
+
 def _async_available() -> bool:
     try:
         import celery, redis  # noqa
@@ -102,6 +108,7 @@ def query_document(
     top_k: int = 5,
     stream: bool = True,
     filter_doc: str | None = None,
+    use_cache: bool = True,
 ):
     """
     Query pipeline with Phase 3 hardening:
@@ -125,13 +132,16 @@ def query_document(
         try:
             question = check_input(question)
         except GuardrailError as e:
+            # Capture now: `e` is unbound once the except block exits, and the
+            # generator below runs lazily (after that), so it must not close over `e`.
+            reason = e.reason
             if stream:
                 def _blocked():
-                    yield f"🚫 **Blocked:** {e.reason}"
+                    yield f"🚫 **Out of scope:** {reason}"
                 return _blocked(), []
             else:
                 return QueryResult(
-                    answer=f"🚫 Blocked: {e.reason}",
+                    answer=f"🚫 Out of scope: {reason}",
                     sources=[], query=question, top_k=top_k,
                 )
 
@@ -139,24 +149,27 @@ def query_document(
     q_embedding = embed_query(question)
 
     # ── Phase 3: Semantic cache lookup ────────────────────────────────────────
-    if _phase3_available() and _async_available():
+    # Skip the cache when use_cache=False (e.g. RAGAS eval needs real retrieved
+    # contexts every time, not a cached answer with no sources).
+    if use_cache and _phase3_available() and _async_available():
         try:
             from phases.phase3_hard.cache import SemanticCache
             cache = SemanticCache()
             cached = cache.lookup(q_embedding)
             if cached:
                 cache_hit = True
+                cached_sources = cached.get("sources", [])
                 latency_ms = (time.time() - t0) * 1000
-                _log_metrics(question, cached["answer"], [], latency_ms, cache_hit=True)
+                _log_metrics(question, cached["answer"], cached_sources, latency_ms, cache_hit=True)
 
                 if stream:
                     def _cached_gen():
                         yield cached["answer"]
                         yield f"\n\n*⚡ Cache hit (similarity: {cached['score']})*"
-                    return _cached_gen(), []
+                    return _cached_gen(), cached_sources
                 else:
                     return QueryResult(
-                        answer=cached["answer"], sources=[],
+                        answer=cached["answer"], sources=cached_sources,
                         query=question, top_k=top_k,
                         cache_hit=True, latency_ms=latency_ms,
                     )
@@ -165,6 +178,25 @@ def query_document(
 
     # ── Retrieve ──────────────────────────────────────────────────────────────
     sources = query_index(q_embedding, top_k=top_k, filter_doc=filter_doc)
+
+    # ── Phase 3: Relevance gate (off-topic refusal) ──────────────────────────
+    # Block ANY question whose best match is too weak to be about the documents.
+    best_score = max((s.get("score", 0.0) for s in sources), default=0.0)
+    if best_score < OFFTOPIC_SCORE_THRESHOLD:
+        reason = ("This question doesn't appear to relate to your uploaded "
+                  "documents. DocuMind only answers questions about them.")
+        latency_ms = (time.time() - t0) * 1000
+        _log_metrics(question, reason, [], latency_ms, cache_hit=False)
+        if stream:
+            def _offtopic():
+                yield f"🚫 **Off-topic:** {reason}"
+            return _offtopic(), []
+        else:
+            return QueryResult(
+                answer=f"🚫 Off-topic: {reason}",
+                sources=[], query=question, top_k=top_k,
+                latency_ms=latency_ms,
+            )
 
     # ── Generate ──────────────────────────────────────────────────────────────
     if stream:
@@ -189,7 +221,7 @@ def query_document(
                 try:
                     if _async_available():
                         from phases.phase3_hard.cache import SemanticCache
-                        SemanticCache().store(q_embedding, question, full_answer)
+                        SemanticCache().store(q_embedding, question, full_answer, sources)
                 except Exception:
                     pass
 
@@ -212,7 +244,7 @@ def query_document(
             try:
                 if _async_available():
                     from phases.phase3_hard.cache import SemanticCache
-                    SemanticCache().store(q_embedding, question, answer)
+                    SemanticCache().store(q_embedding, question, answer, sources)
             except Exception:
                 pass
 
