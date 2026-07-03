@@ -75,12 +75,7 @@ with st.sidebar:
     st.divider()
     st.caption("PHASES")
     STAGE2 = os.path.exists("data/marketplace.duckdb")
-    try:
-        from phases.stage3_agent.agent import run_agent  # noqa
-        STAGE3 = STAGE2
-    except Exception:
-        STAGE3 = False
-    for active, label in [(True,"Phase 1 · Core RAG"),(ASYNC,"Phase 2 · Async"),(P3,"Phase 3 · Guardrails"),(P4,"Phase 4 · Observability"),(STAGE2,"Stage 2 · SQL + Routing"),(STAGE3,"Stage 3 · Agent")]:
+    for active, label in [(True,"Phase 1 · Core RAG"),(ASYNC,"Phase 2 · Async"),(P3,"Phase 3 · Guardrails"),(P4,"Phase 4 · Observability"),(STAGE2,"Stage 2 · SQL + Routing")]:
         st.markdown(f'<p style="color:{"#fff" if active else "#3a3a3a"};font-size:0.82rem;margin:4px 0">{"✓" if active else "·"} {label}</p>', unsafe_allow_html=True)
 
 # ── Header ────────────────────────────────────────────────────────────────────
@@ -125,40 +120,14 @@ with tab_ask:
     with right:
         st.markdown("**Question**")
         question = st.text_area("Question", placeholder="What is the refund policy?  ·  How many refunds last month?", height=110, label_visibility="collapsed")
-        c1, c2, c3, c4 = st.columns([2,1,1,1])
-        with c4: show_chunks = st.toggle("Sources", value=True)
-        with c3: auto = st.toggle("Auto", value=True, help="Stage 2: route data questions to SQL, document questions to RAG")
-        with c2: agent_mode = st.toggle("Agent", value=False, disabled=not STAGE3, help="Stage 3: investigate across documents + data, multi-step, with self-correction")
+        c1, c2, c3 = st.columns([3,1,1])
+        with c3: show_chunks = st.toggle("Sources", value=True)
+        with c2: auto = st.toggle("Auto", value=True, help="Stage 2: route data questions to SQL, document questions to RAG")
         with c1: ask = st.button("Ask", use_container_width=True)
 
         if ask:
             if missing: st.error("Add API keys first.")
             elif not question.strip(): st.warning("Enter a question.")
-            elif agent_mode:
-                # ═══ Stage 3 — single tool-calling agent ═══
-                try:
-                    from phases.stage3_agent.agent import run_agent
-                    st.caption("MODE → AGENT (documents + data, multi-step)")
-                    with st.spinner("Investigating..."): result = run_agent(question, top_k=top_k)
-                    st.markdown("**Answer**"); st.markdown(result.answer)
-                    if result.steps:
-                        import pandas as pd
-                        with st.expander(f"Investigation — {result.n_steps} step{'s' if result.n_steps != 1 else ''}", expanded=True):
-                            for i, step in enumerate(result.steps, 1):
-                                if step.tool == "query_database":
-                                    st.caption(f"STEP {i} · query_database")
-                                    if step.args.get("sql"): st.code(step.args["sql"], language="sql")
-                                    r = step.result
-                                    if isinstance(r, dict) and "error" in r:
-                                        st.error(f"SQL error (agent will retry): {r['error']}")
-                                    elif isinstance(r, dict):
-                                        st.dataframe(pd.DataFrame(r.get("rows", []), columns=r.get("columns", [])), use_container_width=True, hide_index=True)
-                                else:  # search_documents
-                                    st.caption(f"STEP {i} · search_documents")
-                                    st.markdown(f"*{step.args.get('query','')}*")
-                                    ans = step.result.get("answer", "") if isinstance(step.result, dict) else ""
-                                    st.caption(ans[:300] + ("…" if len(ans) > 300 else ""))
-                except Exception as e: st.error(str(e))
             else:
                 # Stage 2 · Phase 3 — route: data question -> SQL, document question -> RAG
                 route = "docs"
