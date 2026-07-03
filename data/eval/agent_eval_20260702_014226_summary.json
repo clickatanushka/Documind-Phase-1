@@ -1,0 +1,10 @@
+{
+  "answer_accuracy": 1.0,
+  "tool_use_accuracy": 1.0,
+  "cross_source_success": 1.0,
+  "investigation_depth_rate": 1.0,
+  "avg_steps": 1.86,
+  "total_sql_retries": 0,
+  "n_questions": 7,
+  "report_path": "data/eval/agent_eval_20260702_014226.csv"
+}

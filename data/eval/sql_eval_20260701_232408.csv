@@ -1,0 +1,21 @@
+question,expected_route,predicted_route,route_ok,gold_sql,generated_sql,exec_ok,ex_match
+How many sellers are there?,data,data,True,SELECT COUNT(*) FROM sellers,SELECT COUNT(*) FROM sellers;,True,True
+How many regions do we operate in?,data,data,True,SELECT COUNT(*) FROM regions,SELECT COUNT(*) FROM regions;,True,True
+How many orders are there in total?,data,data,True,SELECT COUNT(*) FROM orders,SELECT COUNT(*) FROM orders;,True,True
+How many orders breached the delivery SLA?,data,data,True,SELECT COUNT(*) FROM orders WHERE delivery_days > 5,SELECT COUNT(*) FROM orders WHERE delivery_days > 5;,True,True
+How many orders were refunded?,data,data,True,SELECT COUNT(*) FROM orders WHERE status = 'refunded',SELECT COUNT(*) FROM orders WHERE status = 'refunded';,True,True
+How many refunds were processed in the last 30 days?,data,data,True,SELECT COUNT(*) FROM refunds WHERE refund_date >= today() - INTERVAL 30 DAY,SELECT COUNT(*) FROM refunds WHERE refund_date >= today() - INTERVAL 30 DAY;,True,True
+What is the total value of all orders?,data,data,True,SELECT SUM(amount) FROM orders,SELECT SUM(amount) AS total_order_value FROM orders;,True,True
+What is the total refunded amount?,data,data,True,SELECT SUM(amount) FROM refunds,SELECT SUM(amount) AS total_refunded_amount FROM refunds;,True,True
+What is the average delivery time in days?,data,data,True,SELECT AVG(delivery_days) FROM orders,SELECT AVG(delivery_days) AS average_delivery_time FROM orders;,True,True
+Which seller had the most SLA breaches? Show the seller name and the count.,data,data,True,"SELECT s.seller_name, COUNT(*) AS breaches FROM orders o JOIN sellers s ON o.seller_id = s.seller_id WHERE o.delivery_days > 5 GROUP BY s.seller_name ORDER BY breaches DESC LIMIT 1","SELECT s.seller_name, COUNT(o.order_id) AS sla_breach_count
+FROM sellers s
+JOIN orders o ON s.seller_id = o.seller_id
+WHERE o.delivery_days > 5
+GROUP BY s.seller_name
+ORDER BY sla_breach_count DESC
+LIMIT 1;",True,True
+What does the SLA policy say about delivery times?,docs,docs,True,,,,
+What is our refund window according to the policy?,docs,docs,True,,,,
+Explain the seller onboarding requirements in the policy.,docs,docs,True,,,,
+What are the penalties for late delivery per the contract?,docs,docs,True,,,,

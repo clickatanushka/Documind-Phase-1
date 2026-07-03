@@ -1,0 +1,57 @@
+[
+  {
+    "question": "How many orders breached the delivery SLA?",
+    "kind": "computation",
+    "gold": "4021",
+    "RAG_pass": false,
+    "RAG_lookups": 0,
+    "Stage2_pass": true,
+    "Stage2_lookups": 1,
+    "Stage3_pass": true,
+    "Stage3_lookups": 1
+  },
+  {
+    "question": "How many orders were refunded in total?",
+    "kind": "computation",
+    "gold": "1830",
+    "RAG_pass": false,
+    "RAG_lookups": 0,
+    "Stage2_pass": true,
+    "Stage2_lookups": 1,
+    "Stage3_pass": true,
+    "Stage3_lookups": 1
+  },
+  {
+    "question": "What is the total refunded amount across all refunds?",
+    "kind": "computation",
+    "gold": "348600",
+    "RAG_pass": false,
+    "RAG_lookups": 0,
+    "Stage2_pass": true,
+    "Stage2_lookups": 1,
+    "Stage3_pass": true,
+    "Stage3_lookups": 1
+  },
+  {
+    "question": "Why might refunds be high? Investigate across the data and explain.",
+    "kind": "investigation",
+    "gold": "",
+    "RAG_pass": null,
+    "RAG_lookups": 0,
+    "Stage2_pass": null,
+    "Stage2_lookups": 1,
+    "Stage3_pass": null,
+    "Stage3_lookups": 4
+  },
+  {
+    "question": "Find the seller with the worst delivery performance and explain why.",
+    "kind": "investigation",
+    "gold": "",
+    "RAG_pass": null,
+    "RAG_lookups": 0,
+    "Stage2_pass": false,
+    "Stage2_lookups": 0,
+    "Stage3_pass": null,
+    "Stage3_lookups": 2
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "router_accuracy": 1.0,
+  "sql_execution_accuracy": 1.0,
+  "valid_sql_rate": 1.0,
+  "n_questions": 14,
+  "n_data_questions": 10,
+  "report_path": "data/eval/sql_eval_20260701_232408.csv"
+}

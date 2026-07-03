@@ -74,7 +74,13 @@ with st.sidebar:
     st.caption(f"Top-k: {top_k} chunks")
     st.divider()
     st.caption("PHASES")
-    for active, label in [(True,"Phase 1 · Core RAG"),(ASYNC,"Phase 2 · Async"),(P3,"Phase 3 · Guardrails"),(P4,"Phase 4 · Observability")]:
+    STAGE2 = os.path.exists("data/marketplace.duckdb")
+    try:
+        from phases.stage3_agent.agent import run_agent  # noqa
+        STAGE3 = STAGE2
+    except Exception:
+        STAGE3 = False
+    for active, label in [(True,"Phase 1 · Core RAG"),(ASYNC,"Phase 2 · Async"),(P3,"Phase 3 · Guardrails"),(P4,"Phase 4 · Observability"),(STAGE2,"Stage 2 · SQL + Routing"),(STAGE3,"Stage 3 · Agent")]:
         st.markdown(f'<p style="color:{"#fff" if active else "#3a3a3a"};font-size:0.82rem;margin:4px 0">{"✓" if active else "·"} {label}</p>', unsafe_allow_html=True)
 
 # ── Header ────────────────────────────────────────────────────────────────────
@@ -118,25 +124,76 @@ with tab_ask:
 
     with right:
         st.markdown("**Question**")
-        question = st.text_area("Question", placeholder="What is the refund policy?", height=110, label_visibility="collapsed")
-        c1, c2 = st.columns([4,1])
-        with c2: show_chunks = st.toggle("Sources", value=True)
+        question = st.text_area("Question", placeholder="What is the refund policy?  ·  How many refunds last month?", height=110, label_visibility="collapsed")
+        c1, c2, c3, c4 = st.columns([2,1,1,1])
+        with c4: show_chunks = st.toggle("Sources", value=True)
+        with c3: auto = st.toggle("Auto", value=True, help="Stage 2: route data questions to SQL, document questions to RAG")
+        with c2: agent_mode = st.toggle("Agent", value=False, disabled=not STAGE3, help="Stage 3: investigate across documents + data, multi-step, with self-correction")
         with c1: ask = st.button("Ask", use_container_width=True)
 
         if ask:
             if missing: st.error("Add API keys first.")
             elif not question.strip(): st.warning("Enter a question.")
-            else:
+            elif agent_mode:
+                # ═══ Stage 3 — single tool-calling agent ═══
                 try:
-                    from core.pipeline import query_document
-                    with st.spinner(""): gen, sources = query_document(question=question, top_k=top_k, stream=True)
-                    st.markdown("**Answer**"); st.write_stream(gen)
-                    if show_chunks and sources:
-                        st.divider(); st.caption(f"SOURCES — {len(sources)} chunks retrieved")
-                        for i, c in enumerate(sources, 1):
-                            st.markdown(f'<div class="chunk-card"><div class="chunk-meta">#{i} · {c["doc_name"]} · p.{c["page_num"]} · {int(c["score"]*100)}% match</div><div class="chunk-body">{c["text"][:350]}{"…" if len(c["text"])>350 else ""}</div></div>', unsafe_allow_html=True)
-                    elif not sources: st.caption("No chunks found — ingest a document first.")
+                    from phases.stage3_agent.agent import run_agent
+                    st.caption("MODE → AGENT (documents + data, multi-step)")
+                    with st.spinner("Investigating..."): result = run_agent(question, top_k=top_k)
+                    st.markdown("**Answer**"); st.markdown(result.answer)
+                    if result.steps:
+                        import pandas as pd
+                        with st.expander(f"Investigation — {result.n_steps} step{'s' if result.n_steps != 1 else ''}", expanded=True):
+                            for i, step in enumerate(result.steps, 1):
+                                if step.tool == "query_database":
+                                    st.caption(f"STEP {i} · query_database")
+                                    if step.args.get("sql"): st.code(step.args["sql"], language="sql")
+                                    r = step.result
+                                    if isinstance(r, dict) and "error" in r:
+                                        st.error(f"SQL error (agent will retry): {r['error']}")
+                                    elif isinstance(r, dict):
+                                        st.dataframe(pd.DataFrame(r.get("rows", []), columns=r.get("columns", [])), use_container_width=True, hide_index=True)
+                                else:  # search_documents
+                                    st.caption(f"STEP {i} · search_documents")
+                                    st.markdown(f"*{step.args.get('query','')}*")
+                                    ans = step.result.get("answer", "") if isinstance(step.result, dict) else ""
+                                    st.caption(ans[:300] + ("…" if len(ans) > 300 else ""))
                 except Exception as e: st.error(str(e))
+            else:
+                # Stage 2 · Phase 3 — route: data question -> SQL, document question -> RAG
+                route = "docs"
+                if auto:
+                    try:
+                        from phases.stage2_sql.router import classify
+                        route = classify(question)
+                    except Exception as e: st.error(str(e))
+
+                if route == "data":
+                    try:
+                        from phases.stage2_sql.text_to_sql import ask_df
+                        st.caption("ROUTE → SQL (marketplace database)")
+                        with st.spinner(""): sql, df = ask_df(question)
+                        st.markdown("**Answer**"); st.dataframe(df, use_container_width=True, hide_index=True)
+                        # chart whenever there's a label column + a numeric measure (and >1 row)
+                        num_cols = [c for c in df.columns if df[c].dtype.kind in "if"]
+                        txt_cols = [c for c in df.columns if df[c].dtype.kind == "O"]
+                        if num_cols and df.shape[0] > 1:
+                            x = txt_cols[0] if txt_cols else df.columns[0]
+                            st.bar_chart(df, x=x, y=num_cols[-1])
+                        st.divider(); st.caption("GENERATED SQL"); st.code(sql, language="sql")
+                    except Exception as e: st.error(str(e))
+                else:
+                    try:
+                        from core.pipeline import query_document
+                        if auto: st.caption("ROUTE → RAG (documents)")
+                        with st.spinner(""): gen, sources = query_document(question=question, top_k=top_k, stream=True)
+                        st.markdown("**Answer**"); st.write_stream(gen)
+                        if show_chunks and sources:
+                            st.divider(); st.caption(f"SOURCES — {len(sources)} chunks retrieved")
+                            for i, c in enumerate(sources, 1):
+                                st.markdown(f'<div class="chunk-card"><div class="chunk-meta">#{i} · {c["doc_name"]} · p.{c["page_num"]} · {int(c["score"]*100)}% match</div><div class="chunk-body">{c["text"][:350]}{"…" if len(c["text"])>350 else ""}</div></div>', unsafe_allow_html=True)
+                        elif not sources: st.caption("No chunks found — ingest a document first.")
+                    except Exception as e: st.error(str(e))
 
 # ═══════════════ JOB QUEUE ═══════════════
 with tab_jobs:

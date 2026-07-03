@@ -1,0 +1,20 @@
+question,kind,gold,answer_ok,required_tools,tools_used,tools_ok,n_steps,multi_step,sql_errors_retried,answer,error
+How many orders breached the delivery SLA? Investigate and give the number.,data,4021,True,query_database,query_database,True,1,False,0,"There were 4,021 orders that breached the delivery SLA, as they had delivery days exceeding the allowed threshold. This information was obtained from the marketplace database.",
+How many orders were refunded in total?,data,1830,True,query_database,query_database,True,1,False,0,"A total of 1,830 orders were refunded. This information comes from the marketplace database.",
+How many sellers do we have on the marketplace?,data,30,True,query_database,query_database,True,1,False,0,There are 30 sellers on the marketplace.,
+"The policy defines a delivery SLA. Read it, then tell me how many orders actually breached that SLA.",cross_source,4021,True,"query_database,search_documents","query_database,search_documents",True,2,True,0,"The Delivery Service-Level Agreement (SLA) requires all NorthMarket sellers to deliver orders within 5 days of the purchase date. If an order exceeds this 5-day delivery time, it is considered an SLA breach.
+
+According to the database, there were **4,021 orders** that breached this SLA.",
+"According to our policy what is the delivery SLA, and how many orders missed it?",cross_source,4021,True,"query_database,search_documents","query_database,search_documents",True,2,True,0,"According to our policy, the Delivery Service-Level Agreement (SLA) requires all NorthMarket sellers to deliver orders within 5 days of the purchase date. If an order exceeds this 5-day delivery time, it is considered an SLA breach. 
+
+In total, 4,021 orders have missed this SLA.",
+Why might refunds be high? Investigate across the data and explain.,why,,,query_database,query_database,True,4,True,0,"The high number of refunds in the marketplace can be attributed to several key factors:
+
+1. **Reasons for Refunds**: The top reasons for refunds are as follows:
+   - **Changed Mind**: 402 refunds
+   - **Defective Items**: 373 refunds
+   - **Late Delivery**: 359 refunds
+   - **Damaged Items**: 350 re",
+Find the seller with the worst delivery performance and explain why they are the worst.,why,,,query_database,query_database,True,2,True,0,"The seller with the worst delivery performance is **Metro Outlet**. They have a total of **705 orders**, out of which **150 deliveries** were late, meaning they took more than the allowed delivery days (which is defined as more than 5 days). 
+
+This high number of late deliveries indicates that Metro",

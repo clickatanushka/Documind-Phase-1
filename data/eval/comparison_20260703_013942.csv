@@ -1,0 +1,6 @@
+question,kind,gold,RAG_pass,RAG_lookups,Stage2_pass,Stage2_lookups,Stage3_pass,Stage3_lookups
+How many orders breached the delivery SLA?,computation,4021,False,0,True,1,True,1
+How many orders were refunded in total?,computation,1830,False,0,True,1,True,1
+What is the total refunded amount across all refunds?,computation,348600,False,0,True,1,True,1
+Why might refunds be high? Investigate across the data and explain.,investigation,,,0,,1,,4
+Find the seller with the worst delivery performance and explain why.,investigation,,,0,False,0,,2
