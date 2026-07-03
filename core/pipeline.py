@@ -1,3 +1,8 @@
+"""
+core/pipeline.py
+Orchestrator — Phase 1 + Phase 2 + Phase 3 + Phase 4
+"""
+
 from __future__ import annotations
 import os
 import time
@@ -10,29 +15,31 @@ from core.vector_store import upsert_chunks, query_index, delete_document, get_i
 from core.generation   import generate_answer, LLM_MODEL, SYSTEM_PROMPT, USER_TEMPLATE, _build_context_block
 
 
+# ── Feature detection ─────────────────────────────────────────────────────────
 
 def _async_available() -> bool:
     try:
-        import celery, redis  
+        import celery, redis  # noqa
         return bool(os.getenv("REDIS_URL") or os.getenv("CELERY_BROKER_URL"))
     except ImportError:
         return False
 
 def _phase3_available() -> bool:
     try:
-        from phases.phase3_hard.guardrails import check_input  
+        from phases.phase3_hard.guardrails import check_input  # noqa
         return True
     except Exception:
         return False
 
 def _phase4_available() -> bool:
     try:
-        from phases.phase4_obs.tracker import track_llm_call  
+        from phases.phase4_obs.tracker import track_llm_call  # noqa
         return True
     except Exception:
         return False
 
 
+# ── Result models ─────────────────────────────────────────────────────────────
 
 @dataclass
 class IngestResult:
@@ -53,6 +60,7 @@ class QueryResult:
     latency_ms: float = 0.0
 
 
+# ── Phase 1: Sync ingestion ───────────────────────────────────────────────────
 
 def ingest_document(
     pdf_path: str | Path,
@@ -82,6 +90,7 @@ def ingest_document(
             total_tokens=sum(c.token_count for c in chunks),
         )
 
+        # Phase 4: log ingestion
         if _phase4_available():
             from phases.phase4_obs.tracker import track_ingestion
             track_ingestion(
@@ -98,6 +107,7 @@ def ingest_document(
                             page_count=0, total_tokens=0, status="error", error=str(e))
 
 
+# ── Phase 2: Async ingestion ──────────────────────────────────────────────────
 
 def submit_ingest_job(pdf_path: str | Path, chunk_size: int = 400, chunk_overlap: int = 50) -> str:
     if not _async_available():
@@ -110,6 +120,7 @@ def get_ingest_status(job_id: str):
     return get_job_status(job_id)
 
 
+# ── Query pipeline (Phase 1 + 3 + 4) ─────────────────────────────────────────
 
 def query_document(
     question: str,
@@ -122,6 +133,7 @@ def query_document(
     if not question:
         raise ValueError("Question cannot be empty.")
 
+    # ── Phase 3: guardrails input ─────────────────────────────────────────────
     if _phase3_available():
         from phases.phase3_hard.guardrails import check_input, GuardrailError
         try:
@@ -134,8 +146,10 @@ def query_document(
             return QueryResult(answer=f"🚫 Blocked: {e.reason}",
                                sources=[], query=question, top_k=top_k)
 
+    # Embed query
     q_embedding = embed_query(question)
 
+    # ── Phase 3: semantic cache ───────────────────────────────────────────────
     if _phase3_available() and _async_available():
         try:
             from phases.phase3_hard.cache import SemanticCache
@@ -159,14 +173,17 @@ def query_document(
         except Exception:
             pass
 
+    # ── Retrieve ──────────────────────────────────────────────────────────────
     t_ret = time.time()
     sources = query_index(q_embedding, top_k=top_k, filter_doc=filter_doc)
     ret_ms  = (time.time() - t_ret) * 1000
 
+    # Phase 4: log retrieval
     if _phase4_available():
         from phases.phase4_obs.tracker import track_retrieval
         track_retrieval(sources, ret_ms)
 
+    # Build messages for token tracking
     context_block = _build_context_block(sources)
     user_message  = USER_TEMPLATE.format(context_block=context_block, question=question)
     messages = [
@@ -174,6 +191,7 @@ def query_document(
         {"role": "user",   "content": user_message},
     ]
 
+    # ── Generate ──────────────────────────────────────────────────────────────
     if stream:
         def _stream_with_hooks():
             t_gen = time.time()
@@ -184,6 +202,7 @@ def query_document(
 
             gen_ms = (time.time() - t_gen) * 1000
 
+            # Phase 3: output guardrail
             if _phase3_available():
                 try:
                     from phases.phase3_hard.guardrails import check_output
@@ -196,7 +215,7 @@ def query_document(
                     pass
 
                 try:
-                    if _async_available() and _worth_caching(full_answer, sources):
+                    if _async_available():
                         from phases.phase3_hard.cache import SemanticCache
                         SemanticCache().store(q_embedding, question, full_answer)
                 except Exception:
@@ -205,6 +224,7 @@ def query_document(
                 _log_phase3(question, full_answer, sources,
                             (time.time() - t0) * 1000, cache_hit=False)
 
+            # Phase 4: log LLM call
             if _phase4_available():
                 from phases.phase4_obs.tracker import track_llm_call
                 track_llm_call(messages=messages, answer=full_answer, model=LLM_MODEL,
@@ -224,9 +244,9 @@ def query_document(
             except Exception:
                 pass
             try:
-                if _async_available() and _worth_caching(answer, sources):
+                if _async_available():
                     from phases.phase3_hard.cache import SemanticCache
-                    SemanticCache().store(q_embedding, question, full_answer)
+                    SemanticCache().store(q_embedding, question, answer)
             except Exception:
                 pass
             _log_phase3(question, answer, sources,
@@ -241,12 +261,8 @@ def query_document(
                            cache_hit=False, latency_ms=(time.time() - t0) * 1000)
 
 
-def _worth_caching(answer: str, sources: list[dict]) -> bool:
-    """Don't cache 'I couldn't find...' answers."""
-    if not sources:
-        return False
-    return not answer.strip().lower().startswith("i couldn't find")
-    
+# ── Internal helpers ──────────────────────────────────────────────────────────
+
 def _log_phase3(question, answer, sources, latency_ms, cache_hit):
     try:
         from phases.phase3_hard.evaluation import log_query, score_faithfulness, QueryMetrics
@@ -264,6 +280,7 @@ def _log_phase3(question, answer, sources, latency_ms, cache_hit):
         pass
 
 
+# ── Utilities ─────────────────────────────────────────────────────────────────
 
 def remove_document(doc_name: str) -> None:
     delete_document(doc_name)
